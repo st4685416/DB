@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="uk" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LibSys — Система обліку книжкового фонду та адміністрування БД</title>
+  <link rel="stylesheet" href="/css/styles.css?v=11">
+</head>
+<body>
+
+<!-- Toast Notification Container -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- Login Screen -->
+<div id="loginScreen" class="login-overlay">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-badge">LS</div>
+      <div>
+        <h1>LibSys</h1>
+        <p>Система обліку бібліотечного фонду • PostgreSQL 19 + Docker</p>
+      </div>
+    </div>
+
+    <form id="loginForm" class="stack-md" autocomplete="off">
+      <div class="form-group">
+        <label for="loginUsername">Логін працівника</label>
+        <input type="text" id="loginUsername" class="input" placeholder="Наприклад: admin" required autocomplete="one-time-code">
+      </div>
+      <div class="form-group">
+        <label for="loginPassword">Пароль</label>
+        <input type="password" id="loginPassword" class="input" placeholder="Введіть пароль" required autocomplete="new-password">
+      </div>
+      <div id="loginError" class="alert alert-danger hidden"></div>
+      <button type="submit" class="btn btn-primary btn-full">Увійти до системи</button>
+    </form>
+  </div>
+</div>
+
+<!-- Main App Shell -->
+<div id="appShell" class="app-shell hidden">
+  <!-- Left Navigation Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-logo">LibSys</div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <button class="nav-btn active" data-view="dashboard" onclick="navigateTo('dashboard')">
+        <span class="nav-icon">🏠</span> Головна панель
+      </button>
+      <button class="nav-btn" data-view="readers" onclick="navigateTo('readers')">
+        <span class="nav-icon">👤</span> Читачі
+      </button>
+      <button class="nav-btn" data-view="catalog" onclick="navigateTo('catalog')">
+        <span class="nav-icon">📚</span> Каталог книг
+      </button>
+      <button class="nav-btn" data-view="inventory" onclick="navigateTo('inventory')">
+        <span class="nav-icon">📦</span> Інвентар
+      </button>
+      <button class="nav-btn" data-view="journal" onclick="navigateTo('journal')">
+        <span class="nav-icon">🕒</span> Журнал операцій
+      </button>
+      <button class="nav-btn admin-only" data-view="admin-db" onclick="navigateTo('admin-db')">
+        <span class="nav-icon">🗄️</span> Адміністрування БД
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="nav-btn" data-view="settings" onclick="navigateTo('settings')">
+        <span class="nav-icon">⚙️</span> Налаштування
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-title-wrap">
+        <h2 id="pageTitle">Головна панель</h2>
+        <span id="dbStatusBadge" class="status-pill status-pill-ok">● PostgreSQL Підключено</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="themeToggleBtn" class="btn btn-ghost btn-sm" onclick="toggleTheme()" title="Змінити тему">
+          🌙 Темна тема
+        </button>
+        <div class="user-badge">
+          <span id="currentUserFullName">—</span>
+          <span id="currentUserRole" class="role-chip">—</span>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="logout()">Вийти</button>
+      </div>
+    </header>
+
+    <main class="content-area">
+      <!-- 1. DASHBOARD VIEW -->
+      <section id="view-dashboard" class="view-section">
+        <div class="kpi-grid" id="dashboardKpis"></div>
+        <div class="grid-2 mt-lg">
+          <div class="card">
+            <div class="card-header">
+              <h3>Найпопулярніші видання</h3>
+              <button class="btn btn-ghost btn-sm" onclick="navigateTo('catalog')">До каталогу →</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Книга</th><th>Автори</th><th class="text-right">Видач</th></tr>
+                </thead>
+                <tbody id="dashboardTopBooks"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Останні операції</h3>
+              <button class="btn btn-ghost btn-sm" onclick="navigateTo('journal')">Весь журнал →</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Дата</th><th>Книга</th><th>Читач</th><th>Операція</th></tr>
+                </thead>
+                <tbody id="dashboardRecentOps"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. READERS VIEW -->
+      <section id="view-readers" class="view-section view-fixed hidden">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <input type="text" id="readersSearch" class="input input-search" placeholder="🔎 Пошук (ПІБ, паспорт, телефон, email)..." oninput="loadReaders()">
+            <label class="checkbox-label">
+              <input type="checkbox" id="readersDebtorsOnly" onchange="loadReaders()">
+              <span>Лише боржники</span>
+            </label>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-success" onclick="openReaderModal(null)">+ Додати читача</button>
+          </div>
+        </div>
+
+        <div class="card mt-md table-card-scroll">
+          <div class="table-wrap">
+            <table class="data-table data-table-hover">
+              <thead>
+                <tr>
+                  <th>Прізвище</th>
+                  <th>Ім'я</th>
+                  <th>По батькові</th>
+                  <th>Народження</th>
+                  <th>Паспорт</th>
+                  <th>Телефон</th>
+                  <th>Email</th>
+                  <th>Борг</th>
+                  <th class="text-right">Дії</th>
+                </tr>
+              </thead>
+              <tbody id="readersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2B. READER PROFILE VIEW -->
+      <section id="view-reader-profile" class="view-section view-fixed hidden">
+        <div class="card profile-header-card">
+          <div class="profile-main-row">
+            <div class="profile-info">
+              <div class="profile-name-row">
+                <button class="btn btn-outline btn-sm" onclick="goBackFromProfile()">← Назад</button>
+                <h3 id="profileFullName" class="profile-title">—</h3>
+                <span id="profileDebtBadge" class="debt-pill">—</span>
+              </div>
+              <div class="profile-meta" id="profileMeta"></div>
+            </div>
+            <div class="profile-actions">
+              <button class="btn btn-secondary" onclick="editCurrentReader()">✏️ Редагувати</button>
+              <button id="btnPayDebt" class="btn btn-warning" onclick="openPayDebtModal()">💰 Оплатити</button>
+              <button class="btn btn-primary" onclick="openIssueModal()">📗 Видати книгу</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt-md table-card-scroll">
+          <div class="card-header">
+            <h3>Історія видач читача</h3>
+            <span class="text-muted text-sm">Активні, прострочені, повернуті та втрачені примірники</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Книга</th>
+                  <th>Інв. №</th>
+                  <th>Дата видачі</th>
+                  <th>Дедлайн</th>
+                  <th>Повернено</th>
+                  <th>Статус</th>
+                  <th>Борг</th>
+                  <th class="text-right">Дії</th>
+                </tr>
+              </thead>
+              <tbody id="profileLoansBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. CATALOG VIEW -->
+      <section id="view-catalog" class="view-section view-fixed hidden">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <input type="text" id="catalogSearch" class="input input-search" placeholder="🔎 Пошук за назвою, автором або видавництвом..." oninput="loadCatalog()">
+            <select id="catalogSort" class="input select-sm" onchange="loadCatalog()">
+              <option value="0">Назва: А–Я</option>
+              <option value="1">Назва: Я–А</option>
+              <option value="2">Видавництво: А–Я</option>
+              <option value="3">Видавництво: Я–А</option>
+              <option value="4">Рік: Новіші</option>
+              <option value="5">Рік: Старіші</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-success" onclick="openBookModal(null)">+ Книга</button>
+            <button id="btnEditSelectedBook" class="btn btn-primary" onclick="editSelectedBook()" disabled>✏️ Редаг.</button>
+            <button id="btnAddCopiesSelectedBook" class="btn btn-info" onclick="openAddCopiesModal()" disabled>📥 Примірники</button>
+          </div>
+        </div>
+
+        <div class="catalog-layout mt-md">
+          <div class="card catalog-table-card">
+            <div class="table-wrap">
+              <table class="data-table data-table-hover">
+                <thead>
+                  <tr>
+                    <th>Назва</th>
+                    <th>Видавництво</th>
+                    <th>Рік</th>
+                    <th>Ціна</th>
+                    <th>Автори</th>
+                    <th>Теги</th>
+                    <th>Наявність</th>
+                  </tr>
+                </thead>
+                <tbody id="catalogTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="catalog-sidebar">
+            <div class="card cover-card">
+              <div id="selectedBookCoverBox" class="cover-preview-box">
+                <span class="text-muted">Оберіть книгу</span>
+              </div>
+              <div id="selectedBookSummary" class="selected-book-summary"></div>
+            </div>
+
+            <div class="card filter-card">
+              <div class="filter-group">
+                <div class="filter-head">
+                  <span>👤 Автор</span>
+                  <button class="btn-clear-filter" onclick="clearFilterGroup('authors')">✕</button>
+                </div>
+                <input type="text" id="filterAuthorsSearch" class="input input-xs" placeholder="Фільтр автора..." oninput="renderFilterCheckboxes('authors', this.value)">
+                <div id="filterAuthorsList" class="filter-list"></div>
+              </div>
+
+              <div class="filter-group">
+                <div class="filter-head">
+                  <span>🏢 Видавництво</span>
+                  <button class="btn-clear-filter" onclick="clearFilterGroup('publishers')">✕</button>
+                </div>
+                <input type="text" id="filterPublishersSearch" class="input input-xs" placeholder="Фільтр видавництва..." oninput="renderFilterCheckboxes('publishers', this.value)">
+                <div id="filterPublishersList" class="filter-list"></div>
+              </div>
+
+              <div class="filter-group">
+                <div class="filter-head">
+                  <span>📅 Рік видання</span>
+                  <button class="btn-clear-filter" onclick="clearFilterGroup('years')">✕</button>
+                </div>
+                <input type="text" id="filterYearsSearch" class="input input-xs" placeholder="Фільтр року..." oninput="renderFilterCheckboxes('years', this.value)">
+                <div id="filterYearsList" class="filter-list"></div>
+              </div>
+
+              <div class="filter-group">
+                <div class="filter-head">
+                  <span>🏷️ Теги / Жанри</span>
+                  <button class="btn-clear-filter" onclick="clearFilterGroup('tags')">✕</button>
+                </div>
+                <input type="text" id="filterTagsSearch" class="input input-xs" placeholder="Фільтр тегу..." oninput="renderFilterCheckboxes('tags', this.value)">
+                <div id="filterTagsList" class="filter-list"></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 4. INVENTORY VIEW -->
+      <section id="view-inventory" class="view-section view-fixed hidden">
+        <div class="toolbar">
+          <div class="toolbar-left flex-wrap">
+            <input type="text" id="inventorySearch" class="input input-search" placeholder="🔎 Пошук (Назва або Інв. №)..." oninput="loadInventory()">
+            <select id="inventorySort" class="input select-sm" onchange="loadInventory()">
+              <option value="0">Стан: гірші</option>
+              <option value="1">Стан: кращі</option>
+              <option value="2">Дата: новіші</option>
+              <option value="3">Дата: старіші</option>
+            </select>
+            <div class="checkbox-group">
+              <label class="checkbox-label"><input type="checkbox" id="invShowAvailable" checked onchange="loadInventory()"> Доступні</label>
+              <label class="checkbox-label"><input type="checkbox" id="invShowLoaned" checked onchange="loadInventory()"> На руках</label>
+              <label class="checkbox-label"><input type="checkbox" id="invShowLost" onchange="loadInventory()"> Втрачені</label>
+              <label class="checkbox-label"><input type="checkbox" id="invShowWrittenOff" onchange="loadInventory()"> Списані</label>
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <span id="inventoryCountLabel" class="text-muted text-sm"></span>
+          </div>
+        </div>
+
+        <div class="card mt-md table-card-scroll">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Інв. №</th>
+                  <th>Назва</th>
+                  <th>Автори</th>
+                  <th>Видавництво</th>
+                  <th>Рік</th>
+                  <th>Стан</th>
+                  <th>Статус</th>
+                  <th>Надходження</th>
+                  <th class="text-right">Дія</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. JOURNAL VIEW -->
+      <section id="view-journal" class="view-section view-fixed hidden">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <label class="inline-label">Від: <input type="date" id="journalStartDate" class="input input-date" onchange="loadJournal()"></label>
+            <label class="inline-label">До: <input type="date" id="journalEndDate" class="input input-date" onchange="loadJournal()"></label>
+          </div>
+          <div class="toolbar-right">
+            <span id="journalCountLabel" class="text-muted text-sm"></span>
+          </div>
+        </div>
+
+        <div class="card mt-md table-card-scroll">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Інв. №</th>
+                  <th>Книга</th>
+                  <th>Автори</th>
+                  <th>Читач</th>
+                  <th>Операція</th>
+                </tr>
+              </thead>
+              <tbody id="journalTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. ADMIN DB VIEW -->
+      <section id="view-admin-db" class="view-section hidden">
+        <div class="kpi-grid" id="adminDbKpis"></div>
+
+        <div class="toolbar mt-md">
+          <div class="tab-bar">
+            <button class="tab-btn active" onclick="switchAdminTab('tables', this)">Таблиці та індекси</button>
+            <button class="tab-btn" onclick="switchAdminTab('triggers', this)">Тригери БД</button>
+            <button class="tab-btn" onclick="switchAdminTab('sql', this)">SQL-консоль (Read-Only)</button>
+            <button class="tab-btn" onclick="switchAdminTab('audit', this)">Журнал аудиту</button>
+          </div>
+          <button class="btn btn-success" onclick="downloadSqlBackup()">⬇️ Експорт SQL-бекапу</button>
+        </div>
+
+        <div id="adminTab-tables" class="admin-tab mt-md">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>Статистика таблиць PostgreSQL</h3></div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>Таблиця</th><th>Рядків (оцінка)</th><th>Всього</th><th>Дані</th><th>Індекси</th></tr></thead>
+                  <tbody id="adminTablesBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Індекси схеми public</h3></div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>Таблиця</th><th>Індекс</th><th>Визначення</th></tr></thead>
+                  <tbody id="adminIndexesBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="adminTab-triggers" class="admin-tab hidden mt-md">
+          <div class="card">
+            <div class="card-header"><h3>Активні тригери PostgreSQL</h3></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Тригер</th><th>Таблиця</th><th>Подія</th><th>Момент виконання</th></tr></thead>
+                <tbody id="adminTriggersBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="adminTab-sql" class="admin-tab hidden mt-md">
+          <div class="card">
+            <div class="card-header">
+              <h3>Аналітична SQL-консоль (роль <code>libsys_readonly</code>)</h3>
+              <div class="preset-btns">
+                <button class="btn btn-outline btn-xs" onclick="setSqlPreset(1)">Каталог (VIEW)</button>
+                <button class="btn btn-outline btn-xs" onclick="setSqlPreset(2)">Боржники (VIEW)</button>
+                <button class="btn btn-outline btn-xs" onclick="setSqlPreset(3)">Прострочення (VIEW)</button>
+                <button class="btn btn-outline btn-xs" onclick="setSqlPreset(4)">EXPLAIN ANALYZE</button>
+              </div>
+            </div>
+            <textarea id="sqlConsoleInput" class="input sql-textarea" rows="5">SELECT id, title, publisher_name, authors_list, total_copies, available_copies FROM v_catalog_overview ORDER BY title;</textarea>
+            <div class="mt-sm flex-between">
+              <span id="sqlMetaInfo" class="text-muted text-sm">Дозволені запити SELECT / WITH / EXPLAIN (таймаут 3000 мс)</span>
+              <button class="btn btn-primary" onclick="runReadOnlySql()">▶ Виконати запит</button>
+            </div>
+            <div id="sqlErrorBox" class="alert alert-danger hidden mt-sm"></div>
+            <div id="sqlResultWrap" class="table-wrap mt-md"></div>
+          </div>
+        </div>
+
+        <div id="adminTab-audit" class="admin-tab hidden mt-md">
+          <div class="card">
+            <div class="card-header"><h3>Журнал аудиту операцій (<code>audit_logs</code>)</h3></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Час</th><th>Таблиця</th><th>Дія</th><th>Актор</th><th>Деталі</th></tr></thead>
+                <tbody id="adminAuditBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. SETTINGS VIEW -->
+      <section id="view-settings" class="view-section hidden">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>⚙️ Глобальні параметри системи</h3>
+              <span id="settingsReadOnlyBadge" class="badge badge-gray hidden">Лише перегляд</span>
+            </div>
+            <form id="settingsForm" class="settings-grid" onsubmit="saveSettings(event)">
+              <div class="form-group"><label>Ліміт книг «на руках»</label><input type="number" id="setMaxBooks" class="input" min="1" max="50" required></div>
+              <div class="form-group"><label>Дедлайн для рідкісних (днів)</label><input type="number" id="setShortDays" class="input" min="1" max="120" required></div>
+              <div class="form-group"><label>Дедлайн стандартний (днів)</label><input type="number" id="setLongDays" class="input" min="1" max="365" required></div>
+              <div class="form-group"><label>Тривалість бану (днів)</label><input type="number" id="setBanDays" class="input" min="0" max="90" required></div>
+              <div class="form-group"><label>Базовий штраф (грн/день)</label><input type="number" step="0.01" id="setPenaltyBase" class="input" min="0" max="10000" required></div>
+              <div class="form-group"><label>Пеня від ціни книги (%)</label><input type="number" step="0.01" id="setPenaltyPercent" class="input" min="0" max="100" required></div>
+              <div class="form-group"><label>Вік «нової» книги (років)</label><input type="number" id="setNewBookAge" class="input" min="0" max="20" required></div>
+              <div class="form-group"><label>Поріг «рідкісної» книги (шт)</label><input type="number" id="setRareThreshold" class="input" min="0" max="100" required></div>
+              <div class="settings-actions admin-only">
+                <button type="button" class="btn btn-outline" onclick="loadSettingsView()">Скасувати зміни</button>
+                <button type="submit" class="btn btn-primary">Зберегти</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>🗂️ Довідники та архів</h3></div>
+            <div class="toolbar-compact">
+              <select id="dictTypeSelect" class="input" onchange="loadDictionaryList()">
+                <option value="authors">Автори</option>
+                <option value="publishers">Видавництва</option>
+                <option value="tags">Теги (Жанри)</option>
+                <option value="books">Книги</option>
+              </select>
+              <label class="checkbox-label">
+                <input type="checkbox" id="dictShowArchived" onchange="loadDictionaryList()">
+                <span>Архівовані</span>
+              </label>
+            </div>
+            <input type="text" id="dictSearchInput" class="input mt-sm" placeholder="🔎 Швидкий пошук..." oninput="loadDictionaryList()">
+            <div id="dictListBox" class="dict-list mt-sm"></div>
+          </div>
+        </div>
+
+        <div class="card mt-lg admin-only">
+          <div class="card-header">
+            <h3>👥 Персонал бібліотеки (<code>staff_users</code>)</h3>
+            <button class="btn btn-success btn-sm" onclick="openModal('staffModal')">+ Новий обліковий запис</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Логін</th><th>ПІБ</th><th>Роль</th><th>Останній вхід</th></tr></thead>
+              <tbody id="staffTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- MODALS -->
+<div id="modalBackdrop" class="modal-backdrop hidden">
+  <!-- Book Edit/Create Modal -->
+  <div id="bookModal" class="modal modal-xl hidden">
+    <div class="modal-header">
+      <h3 id="bookModalTitle">Додавання нової книги</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="bookForm" class="stack-md" onsubmit="event.preventDefault(); submitBookForm();">
+        <div class="grid-4-book">
+          <div class="form-group span-2">
+            <label for="bookTitleInput">Назва книги *</label>
+            <input type="text" id="bookTitleInput" class="input" maxlength="250" required>
+          </div>
+          <div class="form-group">
+            <label for="bookYearInput">Рік видання *</label>
+            <input type="number" id="bookYearInput" class="input" min="1450" max="2100" required>
+          </div>
+          <div class="form-group">
+            <label for="bookPriceInput">Вартість (грн) *</label>
+            <input type="number" step="0.01" id="bookPriceInput" class="input" min="0" max="9999999.99" required>
+          </div>
+        </div>
+
+        <div class="book-selectors-grid">
+          <div class="form-group selector-block">
+            <div class="selector-head">
+              <label>Видавництво * <span id="bookPubCount" class="selector-count"></span></label>
+              <button type="button" class="btn-inline-add" onclick="openQuickAddOverlay('pub')">+ Додати</button>
+            </div>
+            <div class="selector-stage">
+              <div id="pubListView" class="selector-list-view">
+                <input type="text" id="bookPubSearch" class="input input-xs" placeholder="🔎 Пошук видавництва..." oninput="renderBookModalPublishers()">
+                <div id="bookPublishersCheckboxes" class="modal-checklist"></div>
+              </div>
+              <div id="pubAddOverlay" class="selector-add-overlay hidden">
+                <div class="selector-overlay-title">Нове видавництво</div>
+                <div class="selector-overlay-fields">
+                  <input type="text" id="quickPubName" class="input input-sm" maxlength="150" placeholder="Назва видавництва *">
+                </div>
+                <div class="selector-overlay-actions">
+                  <button type="button" class="btn btn-outline btn-xs" onclick="closeQuickAddOverlay('pub')">Скасувати</button>
+                  <button type="button" class="btn btn-success btn-xs" onclick="quickCreatePublisher()">Зберегти</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group selector-block">
+            <div class="selector-head">
+              <label>Автори * <span id="bookAuthorsCount" class="selector-count"></span></label>
+              <button type="button" class="btn-inline-add" onclick="openQuickAddOverlay('author')">+ Додати</button>
+            </div>
+            <div class="selector-stage">
+              <div id="authorListView" class="selector-list-view">
+                <input type="text" id="bookAuthorSearch" class="input input-xs" placeholder="🔎 Пошук автора..." oninput="renderBookModalAuthors()">
+                <div id="bookAuthorsCheckboxes" class="modal-checklist"></div>
+              </div>
+              <div id="authorAddOverlay" class="selector-add-overlay hidden">
+                <div class="selector-overlay-title">Новий автор</div>
+                <div class="selector-overlay-fields selector-author-fields">
+                  <input type="text" id="qaLast" class="input input-xs" maxlength="80" placeholder="Прізвище">
+                  <input type="text" id="qaFirst" class="input input-xs" maxlength="80" placeholder="Ім'я">
+                  <input type="text" id="qaMiddle" class="input input-xs" maxlength="80" placeholder="По батькові">
+                  <input type="text" id="qaPseudo" class="input input-xs" maxlength="100" placeholder="Псевдонім">
+                </div>
+                <div class="selector-overlay-actions">
+                  <button type="button" class="btn btn-outline btn-xs" onclick="closeQuickAddOverlay('author')">Скасувати</button>
+                  <button type="button" class="btn btn-success btn-xs" onclick="quickCreateAuthor()">Зберегти</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group selector-block">
+            <div class="selector-head">
+              <label>Жанри / Теги <span id="bookTagsCount" class="selector-count"></span></label>
+              <button type="button" class="btn-inline-add" onclick="openQuickAddOverlay('tag')">+ Додати</button>
+            </div>
+            <div class="selector-stage">
+              <div id="tagListView" class="selector-list-view">
+                <input type="text" id="bookTagSearch" class="input input-xs" placeholder="🔎 Пошук тегу..." oninput="renderBookModalTags()">
+                <div id="bookTagsCheckboxes" class="modal-checklist"></div>
+              </div>
+              <div id="tagAddOverlay" class="selector-add-overlay hidden">
+                <div class="selector-overlay-title">Новий тег / жанр</div>
+                <div class="selector-overlay-fields">
+                  <input type="text" id="quickTagName" class="input input-sm" maxlength="80" placeholder="Назва тегу *">
+                </div>
+                <div class="selector-overlay-actions">
+                  <button type="button" class="btn btn-outline btn-xs" onclick="closeQuickAddOverlay('tag')">Скасувати</button>
+                  <button type="button" class="btn btn-success btn-xs" onclick="quickCreateTag()">Зберегти</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Обкладинка (необов'язково, PNG, JPEG, WEBP або GIF до 5 МБ)</label>
+          <div class="cover-upload-row">
+            <input type="file" id="bookCoverFile" accept=".png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" onchange="handleCoverUpload(this)">
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearModalCover()">Очистити</button>
+            <span id="bookCoverStatus" class="text-sm text-muted"></span>
+          </div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Скасувати</button>
+      <button type="button" class="btn btn-success" onclick="submitBookForm()">Зберегти книгу</button>
+    </div>
+  </div>
+
+  <!-- Add Book Copies Modal -->
+  <div id="copiesModal" class="modal modal-sm hidden">
+    <div class="modal-header">
+      <h3>Додавання примірників</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body stack-md">
+      <p id="copiesBookLabel" class="font-semibold"></p>
+      <div class="form-group"><label>Кількість примірників *</label><input type="number" id="copiesQtyInput" class="input" min="1" max="100" value="1"></div>
+      <div class="form-group"><label>Початковий стан (0–100) *</label><input type="number" id="copiesStateInput" class="input" min="0" max="100" value="100"></div>
+      <div class="form-group"><label>Дата надходження *</label><input type="date" id="copiesArrivalInput" class="input"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Скасувати</button>
+      <button type="button" class="btn btn-success" onclick="submitCopiesForm()">Додати</button>
+    </div>
+  </div>
+
+  <!-- Reader Edit/Create Modal -->
+  <div id="readerModal" class="modal modal-md hidden">
+    <div class="modal-header">
+      <h3 id="readerModalTitle">Реєстрація читача</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body stack-md">
+      <div class="grid-3">
+        <div class="form-group"><label>Прізвище *</label><input type="text" id="rLastName" class="input" maxlength="80" required></div>
+        <div class="form-group"><label>Ім'я *</label><input type="text" id="rFirstName" class="input" maxlength="80" required></div>
+        <div class="form-group"><label>По батькові</label><input type="text" id="rMiddleName" class="input" maxlength="80"></div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group"><label>Номер паспорта / ID *</label><input type="text" id="rPassport" class="input" minlength="5" maxlength="14" placeholder="5–14 символів" required></div>
+        <div class="form-group"><label>Дата народження (14+ років) *</label><input type="date" id="rBirthDate" class="input" min="1900-01-01" required></div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group"><label>Телефон *</label><input type="text" id="rPhone" class="input" maxlength="14" placeholder="+380XXXXXXXXX" autocomplete="one-time-code" required></div>
+        <div class="form-group"><label>Email</label><input type="text" inputmode="email" id="rEmail" class="input" maxlength="150" placeholder="reader@example.com" autocomplete="one-time-code"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Скасувати</button>
+      <button type="button" class="btn btn-success" onclick="submitReaderForm()">Зберегти</button>
+    </div>
+  </div>
+
+  <!-- Issue Book Modal -->
+  <div id="issueModal" class="modal modal-lg hidden">
+    <div class="modal-header">
+      <h3>Оформлення видачі книги</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body stack-md">
+      <input type="text" id="issueSearchInput" class="input" placeholder="🔎 Введіть інвентарний номер або назву книги..." oninput="loadAvailableCopies()">
+      <div class="table-wrap modal-table-scroll">
+        <table class="data-table data-table-hover">
+          <thead><tr><th>Інв. №</th><th>Назва</th><th>Автор</th><th>Видавництво</th><th>Рік</th><th>Стан</th><th></th></tr></thead>
+          <tbody id="issueCopiesBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Закрити</button>
+    </div>
+  </div>
+
+  <!-- Return Book Modal -->
+  <div id="returnModal" class="modal modal-sm hidden">
+    <div class="modal-header">
+      <h3>Повернення примірника</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body stack-md">
+      <p id="returnBookInfo"></p>
+      <div class="form-group">
+        <label>Оновлена оцінка стану (0–100) *</label>
+        <input type="number" id="returnStateInput" class="input" min="0" max="100" value="90">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Скасувати</button>
+      <button type="button" class="btn btn-primary" onclick="submitReturnBook()">Підтвердити повернення</button>
+    </div>
+  </div>
+
+  <!-- Pay Debt Modal -->
+  <div id="payDebtModal" class="modal modal-md hidden">
+    <div class="modal-header">
+      <h3 id="payDebtModalTitle">Погашення заборгованостей</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Книга</th><th>Інв. №</th><th>Статус</th><th>Борг (грн)</th><th></th></tr></thead>
+          <tbody id="payDebtTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Закрити</button>
+    </div>
+  </div>
+
+  <!-- Staff Create Modal -->
+  <div id="staffModal" class="modal modal-sm hidden">
+    <div class="modal-header">
+      <h3>Новий обліковий запис</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body stack-md">
+      <div class="form-group"><label>Логін *</label><input type="text" id="newStaffUsername" class="input" maxlength="50" placeholder="3–50 латинських символів"></div>
+      <div class="form-group"><label>ПІБ *</label><input type="text" id="newStaffFullName" class="input" maxlength="150" placeholder="Прізвище Ім'я По батькові"></div>
+      <div class="form-group"><label>Пароль *</label><input type="password" id="newStaffPassword" class="input" minlength="6" maxlength="100" placeholder="Щонайменше 6 символів"></div>
+      <div class="form-group">
+        <label>Роль</label>
+        <select id="newStaffRole" class="input">
+          <option value="librarian">Бібліотекар</option>
+          <option value="admin">Адміністратор</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Скасувати</button>
+      <button type="button" class="btn btn-success" onclick="submitStaffCreate()">Створити</button>
+    </div>
+  </div>
+
+  <!-- Dictionary Item Edit Modal -->
+  <div id="dictEditModal" class="modal modal-sm hidden">
+    <div class="modal-header">
+      <h3 id="dictEditTitle">Редагування запису</h3>
+      <button class="modal-close" onclick="closeAllModals()">✕</button>
+    </div>
+    <div class="modal-body stack-md">
+      <div id="dictEditNameWrap" class="form-group hidden">
+        <label for="dictEditNameInput">Назва *</label>
+        <input type="text" id="dictEditNameInput" class="input" maxlength="150">
+      </div>
+      <div id="dictEditAuthorWrap" class="stack-md hidden">
+        <div class="form-group"><label for="deLast">Прізвище</label><input type="text" id="deLast" class="input" maxlength="80"></div>
+        <div class="form-group"><label for="deFirst">Ім'я</label><input type="text" id="deFirst" class="input" maxlength="80"></div>
+        <div class="form-group"><label for="deMiddle">По батькові</label><input type="text" id="deMiddle" class="input" maxlength="80"></div>
+        <div class="form-group"><label for="dePseudo">Псевдонім</label><input type="text" id="dePseudo" class="input" maxlength="100"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="closeAllModals()">Скасувати</button>
+      <button type="button" class="btn btn-success" onclick="submitDictEdit()">Зберегти</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js?v=12"></script>
+</body>
+</html>
