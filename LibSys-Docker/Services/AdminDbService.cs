@@ -51,13 +51,10 @@ public class AdminDbService
         await using (var cmd = new NpgsqlCommand(@"
             SELECT
                 relname,
-                n_live_tup,
-                pg_size_pretty(pg_total_relation_size(relid)),
-                pg_size_pretty(pg_relation_size(relid)),
-                pg_size_pretty(pg_indexes_size(relid))
+                pg_table_size(relid),
+                pg_indexes_size(relid)
             FROM pg_stat_user_tables
-            WHERE schemaname = 'public'
-            ORDER BY pg_total_relation_size(relid) DESC, relname;
+            WHERE schemaname = 'public';
         ", conn))
         await using (var reader = await cmd.ExecuteReaderAsync())
         {
@@ -65,11 +62,29 @@ public class AdminDbService
             {
                 tables.Add(new DbTableStatDto(
                     reader.GetString(0),
+                    0,
                     reader.GetInt64(1),
-                    reader.GetString(2),
-                    reader.GetString(3),
-                    reader.GetString(4)
+                    reader.GetInt64(2)
                 ));
+            }
+        }
+
+        if (tables.Count > 0)
+        {
+            using var identifier = new NpgsqlCommandBuilder();
+            await using var counts = new NpgsqlBatch(conn);
+            foreach (var table in tables)
+            {
+                var tableName = identifier.QuoteIdentifier(table.TableName);
+                counts.BatchCommands.Add(new NpgsqlBatchCommand($"SELECT count(*) FROM ONLY public.{tableName}"));
+            }
+
+            await using var reader = await counts.ExecuteReaderAsync();
+            for (int i = 0; i < tables.Count; i++)
+            {
+                await reader.ReadAsync();
+                tables[i] = tables[i] with { RowCount = reader.GetInt64(0) };
+                await reader.NextResultAsync();
             }
         }
 
@@ -128,7 +143,8 @@ public class AdminDbService
             DatabaseName = dbName,
             DatabaseSizePretty = dbSize,
             ActiveConnections = connections,
-            Tables = tables,
+            Tables = tables.OrderByDescending(t => t.TotalSizeBytes)
+                .ThenBy(t => t.TableName, StringComparer.Ordinal).ToList(),
             Indexes = indexes,
             Triggers = triggers,
             RecentAuditLogs = logs

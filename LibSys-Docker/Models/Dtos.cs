@@ -253,7 +253,11 @@ public class DbAdminOverviewDto
     public List<AuditLogDto> RecentAuditLogs { get; set; } = new();
 }
 
-public record DbTableStatDto(string TableName, long RowEstimate, string TotalSize, string TableSize, string IndexSize);
+public record DbTableStatDto(string TableName, long RowCount, long DataSizeBytes, long IndexSizeBytes)
+{
+    public long TotalSizeBytes => DataSizeBytes + IndexSizeBytes;
+}
+
 public record DbIndexDto(string TableName, string IndexName, string IndexDef);
 public record DbTriggerDto(string TriggerName, string TableName, string EventManipulation, string ActionTiming);
 public record AuditLogDto(long Id, string TableName, int? RecordId, string Action, string ActorUsername, string Details, string CreatedAt);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LibSys — Система обліку книжкового фонду та адміністрування БД</title>
-  <link rel="stylesheet" href="/css/styles.css?v=11">
+  <link rel="stylesheet" href="/css/styles.css?v=12">
 </head>
 <body>
 
@@ -397,7 +397,15 @@
               <div class="card-header"><h3>Статистика таблиць PostgreSQL</h3></div>
               <div class="table-wrap">
                 <table class="data-table">
-                  <thead><tr><th>Таблиця</th><th>Рядків (оцінка)</th><th>Всього</th><th>Дані</th><th>Індекси</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Таблиця</th>
+                      <th class="text-right">Рядків</th>
+                      <th class="text-right">Всього</th>
+                      <th class="text-right">Дані</th>
+                      <th class="text-right">Індекси</th>
+                    </tr>
+                  </thead>
                   <tbody id="adminTablesBody"></tbody>
                 </table>
               </div>

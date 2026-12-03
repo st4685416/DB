@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-libsys_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-libsys_secure_2026}
       POSTGRES_DB: ${POSTGRES_DB:-libsys_db}
       TZ: Europe/Kyiv
     ports:
@@ -33,7 +33,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: Host=postgres_db;Port=5432;Database=${POSTGRES_DB:-libsys_db};Username=${POSTGRES_USER:-libsys_admin};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      ConnectionStrings__DefaultConnection: Host=postgres_db;Port=5432;Database=${POSTGRES_DB:-libsys_db};Username=${POSTGRES_USER:-libsys_admin};Password=${POSTGRES_PASSWORD:-libsys_secure_2026}
     ports:
       - "${APP_PORT:-5000}:8080"
     networks:

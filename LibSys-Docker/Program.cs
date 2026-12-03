@@ -9,7 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? Environment.GetEnvironmentVariable("DATABASE_URL")
-    ?? throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection or DATABASE_URL.");
+    ?? "Host=localhost;Port=5432;Database=libsys_db;Username=libsys_admin;Password=libsys_pass";
 
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 dataSourceBuilder.MapEnum<BookCopyStatus>("book_copy_status");

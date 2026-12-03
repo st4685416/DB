@@ -1584,13 +1584,24 @@ async function loadAdminDbView() {
       </div>
     `;
 
+    const sizeFormatter = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
+    const sizeUnits = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ'];
+    const formatSize = bytes => {
+      let size = bytes;
+      let unit = 0;
+      while (size >= 1024 && unit < sizeUnits.length - 1) {
+        size /= 1024;
+        unit++;
+      }
+      return `${sizeFormatter.format(size)} ${sizeUnits[unit]}`;
+    };
     document.getElementById('adminTablesBody').innerHTML = data.tables.map(t => `
       <tr>
         <td><code>${escHtml(t.tableName)}</code></td>
-        <td>${t.rowEstimate}</td>
-        <td><strong>${escHtml(t.totalSize)}</strong></td>
-        <td>${escHtml(t.tableSize)}</td>
-        <td>${escHtml(t.indexSize)}</td>
+        <td class="text-right">${t.rowCount}</td>
+        <td class="text-right"><strong>${formatSize(t.totalSizeBytes)}</strong></td>
+        <td class="text-right">${formatSize(t.dataSizeBytes)}</td>
+        <td class="text-right">${formatSize(t.indexSizeBytes)}</td>
       </tr>
     `).join('');
 

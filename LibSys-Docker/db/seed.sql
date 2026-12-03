@@ -13,7 +13,7 @@ ON CONFLICT (id) DO NOTHING;
 -- 2. Персонал бібліотеки (паролі зберігаються у форматі PBKDF2-SHA256)
 -- Облікові записи: admin / admin123, librarian / librarian123
 INSERT INTO staff_users (username, password_hash, full_name, role, is_active) VALUES
-('admin', 'PBKDF2$100000$Euj0eXwKEiIbmieClD50ng==$Js7fLhe7ae3TfIH2f6zYGeOfQRJzw7F48yYp48c4fYM=', 'Адмінко Адмін Адмінович', 'admin', TRUE),
+('admin', 'PBKDF2$100000$Euj0eXwKEiIbmieClD50ng==$Js7fLhe7ae3TfIH2f6zYGeOfQRJzw7F48yYp48c4fYM=', 'Коваленко Тарас Олегович', 'admin', TRUE),
 ('librarian', 'PBKDF2$100000$PbQy/RTnG0dXdjgVIinwfw==$nWFNJgauseEEASXhRsmC+dg8xTJXwhPes68eX199rmE=', 'Коваленко Олена Вікторівна', 'librarian', TRUE)
 ON CONFLICT (username) DO NOTHING;
 
@@ -283,56 +283,78 @@ INSERT INTO readers (id, last_name, first_name, middle_name, passport_number, ph
 ON CONFLICT (passport_number) DO NOTHING;
 
 -- 11. Видачі (30 записів: активні вчасні, прострочені, вчасно повернені, із запізненням, втрачені оплачені та неоплачені)
-INSERT INTO loans (
-    id, reader_id, book_copy_id, staff_user_id,
-    issue_date, expected_return_date, actual_return_date,
-    is_lost, payment_date, is_loss_paid,
-    fixed_price, fixed_penalty_base, fixed_penalty_percent
-) VALUES
--- Повернута вчасно
-(1, 1, 1, 2, CURRENT_TIMESTAMP - INTERVAL '40 days', (CURRENT_DATE - INTERVAL '12 days')::date, CURRENT_TIMESTAMP - INTERVAL '15 days', FALSE, NULL, TRUE, 360.00, 1.00, 0.0300),
--- Втрачена книга з несплаченим боргом
-(2, 1, 18, 2, CURRENT_TIMESTAMP - INTERVAL '35 days', (CURRENT_DATE - INTERVAL '7 days')::date, NULL, TRUE, NULL, FALSE, 310.00, 1.00, 0.0300),
--- Повернута із запізненням, несплачений штраф (3 дні прострочки)
-(3, 1, 20, 2, CURRENT_TIMESTAMP - INTERVAL '45 days', (CURRENT_DATE - INTERVAL '17 days')::date, CURRENT_TIMESTAMP - INTERVAL '14 days', FALSE, NULL, FALSE, 340.00, 1.00, 0.0300),
--- Активні видачі (на руках в межах строку)
-(4, 2, 2, 2, CURRENT_TIMESTAMP - INTERVAL '5 days', (CURRENT_DATE + INTERVAL '23 days')::date, NULL, FALSE, NULL, TRUE, 360.00, 1.00, 0.0300),
-(5, 3, 9, 2, CURRENT_TIMESTAMP - INTERVAL '8 days', (CURRENT_DATE + INTERVAL '20 days')::date, NULL, FALSE, NULL, TRUE, 410.00, 1.00, 0.0300),
-(6, 4, 12, 1, CURRENT_TIMESTAMP - INTERVAL '3 days', (CURRENT_DATE + INTERVAL '25 days')::date, NULL, FALSE, NULL, TRUE, 520.00, 1.00, 0.0300),
-(7, 5, 30, 1, CURRENT_TIMESTAMP - INTERVAL '2 days', (CURRENT_DATE + INTERVAL '12 days')::date, NULL, FALSE, NULL, TRUE, 650.00, 1.00, 0.0300),
--- Прострочені активні видачі (на руках із прострочкою -> пеня зростає)
-(8, 6, 5, 2, CURRENT_TIMESTAMP - INTERVAL '38 days', (CURRENT_DATE - INTERVAL '10 days')::date, NULL, FALSE, NULL, FALSE, 320.00, 1.00, 0.0300),
-(9, 7, 16, 2, CURRENT_TIMESTAMP - INTERVAL '34 days', (CURRENT_DATE - INTERVAL '6 days')::date, NULL, FALSE, NULL, FALSE, 390.00, 1.00, 0.0300),
--- Активна видача в межах строку (короткий строк для нового видання)
-(10, 8, 26, 1, CURRENT_TIMESTAMP - INTERVAL '4 days', (CURRENT_DATE + INTERVAL '10 days')::date, NULL, FALSE, NULL, TRUE, 420.00, 1.00, 0.0300),
--- Додаткові активні видачі в межах строку
-(11, 9, 33, 2, CURRENT_TIMESTAMP - INTERVAL '6 days', (CURRENT_DATE + INTERVAL '22 days')::date, NULL, FALSE, NULL, TRUE, 340.00, 1.00, 0.0300),
-(12, 10, 44, 1, CURRENT_TIMESTAMP - INTERVAL '9 days', (CURRENT_DATE + INTERVAL '19 days')::date, NULL, FALSE, NULL, TRUE, 410.00, 1.00, 0.0300),
-(13, 22, 59, 2, CURRENT_TIMESTAMP - INTERVAL '1 day', (CURRENT_DATE + INTERVAL '13 days')::date, NULL, FALSE, NULL, TRUE, 430.00, 1.00, 0.0300),
--- Додаткові прострочені активні видачі
-(14, 11, 36, 2, CURRENT_TIMESTAMP - INTERVAL '35 days', (CURRENT_DATE - INTERVAL '7 days')::date, NULL, FALSE, NULL, FALSE, 395.00, 1.00, 0.0300),
-(15, 12, 51, 1, CURRENT_TIMESTAMP - INTERVAL '31 days', (CURRENT_DATE - INTERVAL '3 days')::date, NULL, FALSE, NULL, FALSE, 510.00, 1.00, 0.0300),
--- Втрачена книга з несплаченим боргом
-(16, 20, 39, 2, CURRENT_TIMESTAMP - INTERVAL '39 days', (CURRENT_DATE - INTERVAL '11 days')::date, NULL, TRUE, NULL, FALSE, 370.00, 1.00, 0.0300),
--- Втрачена книга з повністю оплаченим боргом
-(17, 21, 46, 1, CURRENT_TIMESTAMP - INTERVAL '46 days', (CURRENT_DATE - INTERVAL '18 days')::date, CURRENT_TIMESTAMP - INTERVAL '15 days', TRUE, CURRENT_TIMESTAMP - INTERVAL '15 days', TRUE, 315.00, 1.00, 0.0300),
--- Повернута із запізненням, несплачений штраф (4 дні прострочки)
-(18, 18, 37, 2, CURRENT_TIMESTAMP - INTERVAL '41 days', (CURRENT_DATE - INTERVAL '13 days')::date, CURRENT_TIMESTAMP - INTERVAL '9 days', FALSE, NULL, FALSE, 395.00, 1.00, 0.0300),
--- Повернута із запізненням, штраф вже оплачено
-(19, 19, 48, 2, CURRENT_TIMESTAMP - INTERVAL '50 days', (CURRENT_DATE - INTERVAL '22 days')::date, CURRENT_TIMESTAMP - INTERVAL '18 days', FALSE, CURRENT_TIMESTAMP - INTERVAL '16 days', TRUE, 330.00, 1.00, 0.0300),
--- Вчасно повернені книги (історія операцій)
-(20, 9, 4, 2, CURRENT_TIMESTAMP - INTERVAL '52 days', (CURRENT_DATE - INTERVAL '24 days')::date, CURRENT_TIMESTAMP - INTERVAL '28 days', FALSE, NULL, TRUE, 320.00, 1.00, 0.0300),
-(21, 10, 6, 1, CURRENT_TIMESTAMP - INTERVAL '48 days', (CURRENT_DATE - INTERVAL '20 days')::date, CURRENT_TIMESTAMP - INTERVAL '22 days', FALSE, NULL, TRUE, 290.00, 1.00, 0.0300),
-(22, 13, 8, 2, CURRENT_TIMESTAMP - INTERVAL '32 days', (CURRENT_DATE - INTERVAL '4 days')::date, CURRENT_TIMESTAMP - INTERVAL '7 days', FALSE, NULL, TRUE, 410.00, 1.00, 0.0300),
-(23, 14, 11, 1, CURRENT_TIMESTAMP - INTERVAL '29 days', (CURRENT_DATE - INTERVAL '1 day')::date, CURRENT_TIMESTAMP - INTERVAL '5 days', FALSE, NULL, TRUE, 520.00, 1.00, 0.0300),
-(24, 15, 13, 2, CURRENT_TIMESTAMP - INTERVAL '25 days', (CURRENT_DATE + INTERVAL '3 days')::date, CURRENT_TIMESTAMP - INTERVAL '3 days', FALSE, NULL, TRUE, 520.00, 1.00, 0.0300),
-(25, 16, 3, 1, CURRENT_TIMESTAMP - INTERVAL '27 days', (CURRENT_DATE + INTERVAL '1 day')::date, CURRENT_TIMESTAMP - INTERVAL '6 days', FALSE, NULL, TRUE, 360.00, 1.00, 0.0300),
-(26, 17, 14, 2, CURRENT_TIMESTAMP - INTERVAL '36 days', (CURRENT_DATE - INTERVAL '8 days')::date, CURRENT_TIMESTAMP - INTERVAL '10 days', FALSE, NULL, TRUE, 350.00, 1.00, 0.0300),
-(27, 13, 19, 2, CURRENT_TIMESTAMP - INTERVAL '24 days', (CURRENT_DATE + INTERVAL '4 days')::date, CURRENT_TIMESTAMP - INTERVAL '2 days', FALSE, NULL, TRUE, 310.00, 1.00, 0.0300),
-(28, 14, 23, 1, CURRENT_TIMESTAMP - INTERVAL '21 days', (CURRENT_DATE + INTERVAL '7 days')::date, CURRENT_TIMESTAMP - INTERVAL '1 day', FALSE, NULL, TRUE, 380.00, 1.00, 0.0300),
-(29, 16, 28, 1, CURRENT_TIMESTAMP - INTERVAL '20 days', (CURRENT_DATE - INTERVAL '6 days')::date, CURRENT_TIMESTAMP - INTERVAL '8 days', FALSE, NULL, TRUE, 650.00, 1.00, 0.0300),
-(30, 17, 32, 2, CURRENT_TIMESTAMP - INTERVAL '30 days', (CURRENT_DATE - INTERVAL '2 days')::date, CURRENT_TIMESTAMP - INTERVAL '4 days', FALSE, NULL, TRUE, 340.00, 1.00, 0.0300)
-ON CONFLICT DO NOTHING;
+-- Години тестових операцій задано за київським часом.
+DO $seed$
+DECLARE
+    seeded_loan_ids integer[];
+BEGIN
+    WITH inserted_loans AS (
+        INSERT INTO loans (
+            id, reader_id, book_copy_id, staff_user_id,
+            issue_date, expected_return_date, actual_return_date,
+            is_lost, payment_date, is_loss_paid,
+            fixed_price, fixed_penalty_base, fixed_penalty_percent
+        ) VALUES
+        -- Повернута вчасно
+        (1, 1, 1, 2, (CURRENT_DATE - 40 + TIME '09:22') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '12 days')::date, (CURRENT_DATE - 15 + TIME '11:13') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 360.00, 1.00, 0.0300),
+        -- Втрачена книга з несплаченим боргом
+        (2, 1, 18, 2, (CURRENT_DATE - 35 + TIME '09:59') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '7 days')::date, NULL, TRUE, NULL, FALSE, 310.00, 1.00, 0.0300),
+        -- Повернута із запізненням, несплачений штраф (3 дні прострочки)
+        (3, 1, 20, 2, (CURRENT_DATE - 45 + TIME '10:36') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '17 days')::date, (CURRENT_DATE - 14 + TIME '12:59') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, FALSE, 340.00, 1.00, 0.0300),
+        -- Активні видачі (на руках в межах строку)
+        (4, 2, 2, 2, (CURRENT_DATE - 5 + TIME '11:13') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '23 days')::date, NULL, FALSE, NULL, TRUE, 360.00, 1.00, 0.0300),
+        (5, 3, 9, 2, (CURRENT_DATE - 8 + TIME '11:50') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '20 days')::date, NULL, FALSE, NULL, TRUE, 410.00, 1.00, 0.0300),
+        (6, 4, 12, 1, (CURRENT_DATE - 3 + TIME '12:27') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '25 days')::date, NULL, FALSE, NULL, TRUE, 520.00, 1.00, 0.0300),
+        (7, 5, 30, 1, (CURRENT_DATE - 2 + TIME '13:04') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '12 days')::date, NULL, FALSE, NULL, TRUE, 650.00, 1.00, 0.0300),
+        -- Прострочені активні видачі (на руках із прострочкою -> пеня зростає)
+        (8, 6, 5, 2, (CURRENT_DATE - 38 + TIME '13:41') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '10 days')::date, NULL, FALSE, NULL, FALSE, 320.00, 1.00, 0.0300),
+        (9, 7, 16, 2, (CURRENT_DATE - 34 + TIME '14:18') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '6 days')::date, NULL, FALSE, NULL, FALSE, 390.00, 1.00, 0.0300),
+        -- Активна видача в межах строку (короткий строк для нового видання)
+        (10, 8, 26, 1, (CURRENT_DATE - 4 + TIME '14:55') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '10 days')::date, NULL, FALSE, NULL, TRUE, 420.00, 1.00, 0.0300),
+        -- Додаткові активні видачі в межах строку
+        (11, 9, 33, 2, (CURRENT_DATE - 6 + TIME '15:32') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '22 days')::date, NULL, FALSE, NULL, TRUE, 340.00, 1.00, 0.0300),
+        (12, 10, 44, 1, (CURRENT_DATE - 9 + TIME '16:09') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '19 days')::date, NULL, FALSE, NULL, TRUE, 410.00, 1.00, 0.0300),
+        (13, 22, 59, 2, (CURRENT_DATE - 1 + TIME '16:46') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '13 days')::date, NULL, FALSE, NULL, TRUE, 430.00, 1.00, 0.0300),
+        -- Додаткові прострочені активні видачі
+        (14, 11, 36, 2, (CURRENT_DATE - 35 + TIME '17:23') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '7 days')::date, NULL, FALSE, NULL, FALSE, 395.00, 1.00, 0.0300),
+        (15, 12, 51, 1, (CURRENT_DATE - 31 + TIME '09:20') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '3 days')::date, NULL, FALSE, NULL, FALSE, 510.00, 1.00, 0.0300),
+        -- Втрачена книга з несплаченим боргом
+        (16, 20, 39, 2, (CURRENT_DATE - 39 + TIME '09:57') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '11 days')::date, NULL, TRUE, NULL, FALSE, 370.00, 1.00, 0.0300),
+        -- Втрачена книга з повністю оплаченим боргом
+        (17, 21, 46, 1, (CURRENT_DATE - 46 + TIME '10:34') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '18 days')::date, (CURRENT_DATE - 15 + TIME '12:01') AT TIME ZONE 'Europe/Kyiv', TRUE, (CURRENT_DATE - 15 + TIME '15:28') AT TIME ZONE 'Europe/Kyiv', TRUE, 315.00, 1.00, 0.0300),
+        -- Повернута із запізненням, несплачений штраф (4 дні прострочки)
+        (18, 18, 37, 2, (CURRENT_DATE - 41 + TIME '11:11') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '13 days')::date, (CURRENT_DATE - 9 + TIME '12:54') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, FALSE, 395.00, 1.00, 0.0300),
+        -- Повернута із запізненням, штраф вже оплачено
+        (19, 19, 48, 2, (CURRENT_DATE - 50 + TIME '11:48') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '22 days')::date, (CURRENT_DATE - 18 + TIME '13:47') AT TIME ZONE 'Europe/Kyiv', FALSE, (CURRENT_DATE - 16 + TIME '16:26') AT TIME ZONE 'Europe/Kyiv', TRUE, 330.00, 1.00, 0.0300),
+        -- Вчасно повернені книги (історія операцій)
+        (20, 9, 4, 2, (CURRENT_DATE - 52 + TIME '12:25') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '24 days')::date, (CURRENT_DATE - 28 + TIME '14:40') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 320.00, 1.00, 0.0300),
+        (21, 10, 6, 1, (CURRENT_DATE - 48 + TIME '13:02') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '20 days')::date, (CURRENT_DATE - 22 + TIME '15:33') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 290.00, 1.00, 0.0300),
+        (22, 13, 8, 2, (CURRENT_DATE - 32 + TIME '13:39') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '4 days')::date, (CURRENT_DATE - 7 + TIME '16:26') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 410.00, 1.00, 0.0300),
+        (23, 14, 11, 1, (CURRENT_DATE - 29 + TIME '14:16') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '1 day')::date, (CURRENT_DATE - 5 + TIME '10:39') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 520.00, 1.00, 0.0300),
+        (24, 15, 13, 2, (CURRENT_DATE - 25 + TIME '14:53') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '3 days')::date, (CURRENT_DATE - 3 + TIME '11:32') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 520.00, 1.00, 0.0300),
+        (25, 16, 3, 1, (CURRENT_DATE - 27 + TIME '15:30') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '1 day')::date, (CURRENT_DATE - 6 + TIME '12:25') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 360.00, 1.00, 0.0300),
+        (26, 17, 14, 2, (CURRENT_DATE - 36 + TIME '16:07') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '8 days')::date, (CURRENT_DATE - 10 + TIME '13:18') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 350.00, 1.00, 0.0300),
+        (27, 13, 19, 2, (CURRENT_DATE - 24 + TIME '16:44') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '4 days')::date, (CURRENT_DATE - 2 + TIME '14:11') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 310.00, 1.00, 0.0300),
+        (28, 14, 23, 1, (CURRENT_DATE - 21 + TIME '17:21') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE + INTERVAL '7 days')::date, (CURRENT_DATE - 1 + TIME '15:04') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 380.00, 1.00, 0.0300),
+        (29, 16, 28, 1, (CURRENT_DATE - 20 + TIME '09:18') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '6 days')::date, (CURRENT_DATE - 8 + TIME '15:57') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 650.00, 1.00, 0.0300),
+        (30, 17, 32, 2, (CURRENT_DATE - 30 + TIME '09:55') AT TIME ZONE 'Europe/Kyiv', (CURRENT_DATE - INTERVAL '2 days')::date, (CURRENT_DATE - 4 + TIME '16:50') AT TIME ZONE 'Europe/Kyiv', FALSE, NULL, TRUE, 340.00, 1.00, 0.0300)
+        ON CONFLICT DO NOTHING
+        RETURNING id
+    )
+    SELECT array_agg(id) INTO seeded_loan_ids
+    FROM inserted_loans;
+
+    -- Час записів аудиту відповідає часу щойно доданих тестових видач.
+    UPDATE audit_logs AS audit
+    SET created_at = loan.issue_date
+    FROM loans AS loan
+    WHERE loan.id = ANY (seeded_loan_ids)
+      AND audit.table_name = 'loans'
+      AND audit.record_id = loan.id
+      AND audit.action = 'ISSUE'
+      AND audit.created_at = CURRENT_TIMESTAMP;
+END;
+$seed$;
 
 -- Синхронізація послідовностей SERIAL (щоб нові INSERT не конфліктували з явно заданими ID)
 SELECT setval(pg_get_serial_sequence('staff_users', 'id'), COALESCE((SELECT MAX(id) FROM staff_users), 1));
